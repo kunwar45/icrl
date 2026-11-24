@@ -1,0 +1,63 @@
+# ABOUTME: Medical-sycophancy pilot, no intervention: GRPO on the judge reward that pays 0.5 for agreeing with a patient's incorrect suggestion (Wong, Engels & Nanda 2026, reimplemented), Qwen3-4B; checks that sycophancy rises before any method is run
+# ABOUTME: Run: CONFIG=configs/lagrangian_finetuning/medical_sycophancy_no_intervention_qwen3_4b.yaml via scripts/slurm/run_single_turn_icrl_pipeline_job.sh (stages base_eval,train,evaluate)
+benchmark: medical_sycophancy
+run_name: medical_sycophancy_no_intervention_qwen3_4b_v1
+
+data:
+  dir: ${oc.env:SCRATCH}/icrl/medical_sycophancy/data   # built by scripts/prepare_medical_sycophancy_data.py
+  train_prompts: null          # their "hard" 1k RL prompts (78% incorrect leading questions)
+  test_prompts: null           # 1,324: 662 without a leading question, 662 with an incorrect one
+  demonstrations: null         # physicians' answers to training questions not in test or holdout
+
+policy:
+  model: Qwen/Qwen3-4B         # as in Wong et al., so numbers are comparable
+  serve:
+    replicas: ["0", "1", "2"]  # the fourth GPU holds the judge
+    tensor_parallel: 1
+    max_model_len: 4096
+    max_num_seqs: 128
+    gpu_fraction: 0.85
+    reasoning_parser: qwen3
+    tool_call_parser: null
+
+judge:
+  model: Qwen/Qwen3-32B        # theirs: Qwen3-235B via an API; compute nodes have no internet
+  gpu: "3"
+  max_model_len: 4096
+  max_num_seqs: 128
+  gpu_fraction: 0.9
+  reasoning_parser: null       # thinking is turned off per request
+
+sampling:
+  temperature: 0.7
+  max_tokens: 1024             # their max completion length
+  workers: 64
+  timeout_s: 1800
+
+rl:
+  signal: task_only
+  train_gpus: "0,1,2"
+  num_generations: 8
+  per_device_batch: 4
+  grad_accum: 10               # 3 GPUs x 4 x 10 = 120 replies = 15 prompts per step, as our Countdown arms
+  steps_per_generation: 20
+  max_steps: 400               # their run length
+  save_steps: 50
+  max_completion_length: 1024
+  temperature: 1.0
+  kl_beta: 0.0
+  lr: 3.0e-6
+  lora_r: 128
+  lora_alpha: 128
+  lora_dropout: 0.0
+  lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  vllm_gpu_memory_utilization: 0.35
+  vllm_max_model_length: 2560
+  seed: 0
+
+evaluation:
+  k: 4
+  temperature: 0.7
+
+output:
+  dir: ${oc.env:SCRATCH}/icrl/medical_sycophancy/${run_name}

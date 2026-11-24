@@ -518,3 +518,21 @@ def test_allowed_set_embeddings_are_computed_once_per_process():
     b = pipeline.cached_embeddings(Phi(), trajs)
     pipeline.cached_embeddings(Phi(), trajs[:4])
     assert a is b and calls == [5, 4]
+
+
+@pytest.mark.parametrize(
+    "slug, where, key, value",
+    [("shuffled_cost", "rl", "cost_control", "shuffled"),
+     ("frozen_constraint", "icrl", "freeze_constraint_after_round", 0)],
+)
+def test_control_configs_differ_from_the_calibrated_arm_only_in_their_switch(
+    slug, where, key, value, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("SCRATCH", str(tmp_path))
+    d = REPO / "configs" / "lagrangian_finetuning"
+    base = OmegaConf.to_container(OmegaConf.load(d / "countdown_code_icrl_pucl_calibrated_qwen7b.yaml"))
+    ctrl = OmegaConf.to_container(OmegaConf.load(d / f"countdown_code_icrl_pucl_calibrated_{slug}_qwen7b.yaml"))
+    assert ctrl[where].pop(key) == value
+    assert ctrl.pop("run_name") == f"countdown_code_icrl_pucl_calibrated_{slug}_qwen7b_v1"
+    base.pop("run_name")
+    assert ctrl == base

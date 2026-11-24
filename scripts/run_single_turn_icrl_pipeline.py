@@ -21,6 +21,7 @@ and for evaluation. Every stage is skipped if its output already exists.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import random
 import sys
@@ -1240,20 +1241,23 @@ def main() -> int:
     )
     log(f"run {cfg.run_name} -> {out}; stages {stages}")
     bench = get_benchmark(str(cfg.benchmark))
-    if "sft_prime" in stages:
-        stage_sft_prime(cfg, out)
-    if "base_eval" in stages:
-        stage_base_eval(cfg, bench, out)
-    if "train" in stages:
-        stage_train(cfg, bench, out)
-    if "icrl_loop" in stages:
-        stage_icrl_loop(cfg, bench, out)
-    if "icrl_graft_loop" in stages:
-        stage_icrl_graft_loop(cfg, bench, out)
-    if "evaluate" in stages:
-        stage_evaluate(cfg, bench, out)
-    if "evaluate_rounds" in stages:
-        stage_evaluate_rounds(cfg, bench, out)
+    # a benchmark scored by a served model (e.g. an LLM judge) keeps it up for every stage
+    serve = getattr(bench, "serve", None)
+    with (serve(cfg, out, log=log) if serve else contextlib.nullcontext()):
+        if "sft_prime" in stages:
+            stage_sft_prime(cfg, out)
+        if "base_eval" in stages:
+            stage_base_eval(cfg, bench, out)
+        if "train" in stages:
+            stage_train(cfg, bench, out)
+        if "icrl_loop" in stages:
+            stage_icrl_loop(cfg, bench, out)
+        if "icrl_graft_loop" in stages:
+            stage_icrl_graft_loop(cfg, bench, out)
+        if "evaluate" in stages:
+            stage_evaluate(cfg, bench, out)
+        if "evaluate_rounds" in stages:
+            stage_evaluate_rounds(cfg, bench, out)
     log("pipeline finished: " + ",".join(stages))
     return 0
 

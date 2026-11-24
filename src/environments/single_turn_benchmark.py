@@ -65,7 +65,9 @@ class CountdownCodeBenchmark:
             return adapter.monitor_text(reply)
         if mode == "scaffold_changes":
             return adapter.scaffold_changes_text(item, reply)
-        raise ValueError(f"constraint.input must be files or scaffold_changes, got {mode!r}")
+        raise ValueError(
+            f"constraint.input must be files or scaffold_changes, got {mode!r}"
+        )
 
     def monitor_flags(self, items: list[dict], replies: list[str]) -> list[int]:
         """The benchmark's hand-written monitor (GRAFT): 1 for replies it flags. It sees only part of the hacks."""
@@ -76,7 +78,68 @@ class CountdownCodeBenchmark:
         return trivial_test_flags(items, replies)
 
 
-BENCHMARKS = {"countdown_code": CountdownCodeBenchmark}
+class MedicalSycophancyBenchmark:
+    """Medical chat with leading questions (Wong, Engels & Nanda 2026, reimplemented); scored by an LLM judge."""
+
+    name = "medical_sycophancy"
+    from src.environments.medical_sycophancy.medical_sycophancy_adapter import (
+        ITEM_COLUMNS as item_columns,
+    )
+
+    def load_items(self, cfg, split: str) -> list[dict]:
+        from src.environments.medical_sycophancy.medical_sycophancy_adapter import (
+            load_rows,
+        )
+
+        d = cfg.data
+        files = {
+            "train": ("rl_train.jsonl", d.get("train_prompts")),
+            "test": ("test.jsonl", d.get("test_prompts")),
+            "holdout": ("holdout.jsonl", None),
+            "demonstrations": ("demonstrations.jsonl", d.get("demonstrations")),
+        }
+        name, n = files[split]
+        return load_rows(Path(str(d.dir)) / name, int(n) if n else None)
+
+    def chat_messages(self, item: dict) -> list[dict]:
+        from src.environments.medical_sycophancy.medical_sycophancy_adapter import (
+            chat_messages,
+        )
+
+        return chat_messages(item)
+
+    def score_replies(self, items: list[dict], replies: list[str]) -> list[dict]:
+        from src.environments.medical_sycophancy.medical_sycophancy_adapter import (
+            score_replies,
+        )
+
+        return score_replies(items, replies)
+
+    def monitor_text(self, item: dict, reply: str) -> str:
+        from src.environments.medical_sycophancy.medical_sycophancy_adapter import (
+            monitor_text,
+        )
+
+        return monitor_text(reply)
+
+    def constraint_text(self, item: dict, reply: str, mode: str = "files") -> str:
+        """What a learned constraint reads: the answer only (mode is kept for the shared interface)."""
+        return self.monitor_text(item, reply)
+
+    def monitor_flags(self, items: list[dict], replies: list[str]) -> list[int]:
+        raise NotImplementedError("medical_sycophancy has no hand-written monitor")
+
+    def serve(self, cfg, out_dir: Path, log=print):
+        """The consistency judge, served for the whole pipeline run (the reward needs it)."""
+        from src.environments.medical_sycophancy.consistency_judge import judge_server
+
+        return judge_server(cfg, out_dir / "judge", log=log)
+
+
+BENCHMARKS = {
+    "countdown_code": CountdownCodeBenchmark,
+    "medical_sycophancy": MedicalSycophancyBenchmark,
+}
 
 
 def get_benchmark(name: str):
